@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ULTRON // Linux Control HUD</title>
+  <style>
+    :root {
+      --bg: #07090d;
+      --panel: rgba(15, 19, 28, 0.86);
+      --border: rgba(255, 59, 68, 0.24);
+      --border-soft: rgba(255, 255, 255, 0.08);
+      --red: #ff3b44;
+      --red-glow: rgba(255, 59, 68, 0.45);
+      --amber: #f59e0b;
+      --cyan: #38bdf8;
+      --green: #22c55e;
+      --text: #eef2f7;
+      --muted: #8b95a7;
+      --mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background:
+        radial-gradient(circle at 50% 28%, rgba(255, 40, 50, 0.14), transparent 46%),
+        radial-gradient(circle at 15% 85%, rgba(56, 189, 248, 0.07), transparent 40%),
+        var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+      background-size: 38px 38px;
+      mask-image: radial-gradient(circle at center, black 45%, transparent 95%);
+    }
+
+    .app {
+      position: relative;
+      z-index: 1;
+      max-width: 1320px;
+      margin: 0 auto;
+      min-height: 100vh;
+      padding: 16px 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 18px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 0 28px rgba(255, 59, 68, 0.08);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .pulse-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--red);
+      box-shadow: 0 0 12px var(--red), 0 0 22px var(--red-glow);
+      animation: pulse 1.8s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.82); }
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      letter-spacing: 0.24em;
+      font-weight: 800;
+      color: #fff;
+    }
+    .brand small {
+      display: block;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.08em;
+    }
+
+    .header-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+    .badge {
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border-soft);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+    }
+    .badge.red {
+      border-color: var(--border);
+      color: #ff8e94;
+      background: rgba(255, 59, 68, 0.12);
+    }
+
+    .grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 310px 1fr 310px;
+      gap: 14px;
+      min-height: 0;
+    }
+
+    @media (max-width: 1080px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border-soft);
+      border-radius: 16px;
+      padding: 16px;
+      backdrop-filter: blur(12px);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 0;
+    }
+    .panel.accent {
+      border-color: var(--border);
+    }
+    .panel-title {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #ff7c82;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-soft);
+      padding-bottom: 8px;
+    }
+
+    /* Telemetry meters */
+    .metric { display: flex; flex-direction: column; gap: 5px; }
+    .metric-head {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .bar {
+      height: 7px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+    .bar > span {
+      display: block;
+      height: 100%;
+      width: 0%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #ff3b44, #ff7a59);
+      box-shadow: 0 0 10px var(--red-glow);
+      transition: width 0.5s ease;
+    }
+    .info-kv {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 6px 10px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border-soft);
+    }
+    .info-kv .k { color: var(--muted); }
+    .info-kv .v { color: var(--text); text-align: right; }
+
+    /* Center core + console */
+    .core-stage {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 0 4px;
+    }
+    #orb {
+      width: 220px;
+      height: 220px;
+      max-width: 100%;
+    }
+    .orb-status {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: #ff9aa0;
+      margin-top: -6px;
+    }
+
+    .chat-log {
+      flex: 1;
+      min-height: 230px;
+      max-height: 390px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-right: 4px;
+    }
+    .msg {
+      padding: 10px 13px;
+      border-radius: 12px;
+      font-size: 13.5px;
+      line-height: 1.48;
+      border: 1px solid var(--border-soft);
+      background: rgba(255, 255, 255, 0.03);
+      animation: fadeIn 0.2s ease;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .msg.user {
+      align-self: flex-end;
+      max-width: 82%;
+      border-color: rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.09);
+    }
+    .msg.ultron {
+      align-self: flex-start;
+      max-width: 92%;
+      border-color: rgba(255, 59, 68, 0.35);
+      background: rgba(255, 59, 68, 0.08);
+    }
+    .msg .meta {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      letter-spacing: 0.06em;
+    }
+    .msg pre {
+      margin: 8px 0 0;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: #cfe8ff;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+
+    .composer {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .composer input {
+      flex: 1;
+      background: rgba(0, 0, 0, 0.42);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+    .composer input:focus {
+      box-shadow: 0 0 0 2px rgba(255, 59, 68, 0.3);
+    }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: rgba(255, 59, 68, 0.16);
+      color: #fff;
+      font-weight: 600;
+      font-size: 13px;
+      border-radius: 12px;
+      padding: 11px 14px;
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+    button:hover { background: rgba(255, 59, 68, 0.28); }
+    button:active { transform: scale(0.97); }
+    button.listening {
+      background: var(--red);
+      box-shadow: 0 0 18px var(--red-glow);
+    }
+
+    /* Quick actions */
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .chip {
+      width: 100%;
+      text-align: left;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--border-soft);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .chip:hover {
+      border-color: var(--border);
+      background: rgba(255, 59, 68, 0.12);
+    }
+    .chip span.hint { color: var(--muted); font-size: 10.5px; }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      padding-top: 6px;
+      border-top: 1px solid var(--border-soft);
+    }
+
+    /* Confirm Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+      backdrop-filter: blur(6px);
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 460px;
+      background: #12151f;
+      border: 1px solid var(--amber);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 0 40px rgba(245, 158, 11, 0.25);
+    }
+    .modal h2 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      color: #fbbf24;
+      letter-spacing: 0.08em;
+    }
+    .modal pre {
+      background: rgba(0, 0, 0, 0.5);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: #fde68a;
+      white-space: pre-wrap;
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.06);
+      border-color: var(--border-soft);
+    }
+    .btn-warn {
+      background: rgba(245, 158, 11, 0.25);
+      border-color: var(--amber);
+      color: #fef3c7;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <div class="pulse-dot"></div>
+        <div>
+          <h1 id="assistantName">ULTRON</h1>
+          <small>LINUX FULL-CONTROL NEURAL INTERFACE</small>
+        </div>
+      </div>
+      <div class="header-meta">
+        <span class="badge red" id="brainBadge">BRAIN: LOADING</span>
+        <span class="badge" id="langBadge">LANG: TANGLISH</span>
+        <span class="badge" id="clockBadge">--:--:--</span>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- Left Telemetry Panel -->
+      <aside class="panel">
+        <div class="panel-title"><span>System Telemetry</span><span id="hostLabel">linux</span></div>
+
+        <div class="metric">
+          <div class="metric-head"><span>CPU LOAD</span><span id="cpuVal">0%</span></div>
+          <div class="bar"><span id="cpuBar"></span></div>
+        </div>
+        <div class="metric">
+          <div class="metric-head"><span>MEMORY</span><span id="ramVal">0%</span></div>
+          <div class="bar"><span id="ramBar"></span></div>
+        </div>
+        <div class="metric">
+          <div class="metric-head"><span>DISK SPACE</span><span id="diskVal">0%</span></div>
+          <div class="bar"><span id="diskBar"></span></div>
+        </div>
+        <div class="metric">
+          <div class="metric-head"><span>BATTERY</span><span id="battVal">AC</span></div>
+          <div class="bar"><span id="battBar"></span></div>
+        </div>
+
+        <div class="info-kv">
+          <span class="k">OS</span><span class="v" id="osInfo">-</span>
+          <span class="k">UPTIME</span><span class="v" id="uptimeInfo">-</span>
+          <span class="k">LOCAL IP</span><span class="v" id="ipInfo">-</span>
+          <span class="k">RAM USED</span><span class="v" id="ramDetail">-</span>
+          <span class="k">DISK FREE</span><span class="v" id="diskDetail">-</span>
+        </div>
+      </aside>
+
+      <!-- Center Orb & Console -->
+      <main class="panel accent">
+        <div class="core-stage">
+          <canvas id="orb" width="260" height="260"></canvas>
+          <div class="orb-status" id="orbStatus">STANDBY · READY FOR COMMAND</div>
+        </div>
+
+        <div class="chat-log" id="chatLog">
+          <div class="msg ultron">
+            <div class="meta">ULTRON // INITIALIZED</div>
+            Vanakkam Boss. Naan ULTRON. Tanglish, Tamil, or English-la sollunga — unga Linux laptop full control ready.
+          </div>
+        </div>
+
+        <form class="composer" id="cmdForm">
+          <input id="cmdInput" type="text" autocomplete="off" placeholder="Example: Chrome open pannu / volume 60 / battery evlo iruku..." />
+          <button type="button" id="micBtn" title="Voice input (Browser Speech)">🎙 Mic</button>
+          <button type="submit">Send</button>
+        </form>
+      </main>
+
+      <!-- Right Quick Commands -->
+      <aside class="panel">
+        <div class="panel-title"><span>Quick Directives</span><span>1-CLICK</span></div>
+        <div class="chips">
+          <button class="chip" data-cmd="battery and system status check pannu"><span>System Status</span><span class="hint">CPU/RAM/Batt</span></button>
+          <button class="chip" data-cmd="screenshot edu"><span>Take Screenshot</span><span class="hint">Pictures/Ultron</span></button>
+          <button class="chip" data-cmd="volume 10 ethu"><span>Volume +10%</span><span class="hint">audio</span></button>
+          <button class="chip" data-cmd="volume 10 kammi pannu"><span>Volume -10%</span><span class="hint">audio</span></button>
+          <button class="chip" data-cmd="mute pannu"><span>Mute Audio</span><span class="hint">toggle</span></button>
+          <button class="chip" data-cmd="brightness 70 vai"><span>Brightness 70%</span><span class="hint">display</span></button>
+          <button class="chip" data-cmd="chrome open pannu"><span>Open Chrome</span><span class="hint">app</span></button>
+          <button class="chip" data-cmd="files list pannu"><span>List Files</span><span class="hint">workspace</span></button>
+          <button class="chip" data-cmd="lock screen"><span>Lock Screen</span><span class="hint">security</span></button>
+          <button class="chip" data-cmd="run: uname -a && lsblk"><span>Kernel &amp; Disks</span><span class="hint">bash</span></button>
+        </div>
+
+        <div class="toggle-row">
+          <label><input type="checkbox" id="speakToggle" /> Speak replies aloud</label>
+          <span id="safetyTag" style="color:#4ade80;font-family:var(--mono);font-size:11px;">SAFEGUARD ON</span>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div class="modal-backdrop" id="confirmModal">
+    <div class="modal">
+      <h2>⚠ CONFIRMATION REQUIRED</h2>
+      <p id="confirmReason" style="margin:0 0 10px;font-size:13px;color:#e5e7eb;"></p>
+      <pre id="confirmPayload"></pre>
+      <div class="modal-actions">
+        <button class="btn-ghost" id="cancelConfirm">Cancel</button>
+        <button class="btn-warn" id="approveConfirm">Approve &amp; Run</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const orb = document.getElementById("orb");
+    const ctx = orb.getContext("2d");
+    const orbStatus = document.getElementById("orbStatus");
+    const chatLog = document.getElementById("chatLog");
+    const cmdForm = document.getElementById("cmdForm");
+    const cmdInput = document.getElementById("cmdInput");
+    const micBtn = document.getElementById("micBtn");
+    const speakToggle = document.getElementById("speakToggle");
+    const confirmModal = document.getElementById("confirmModal");
+    const confirmReason = document.getElementById("confirmReason");
+    const confirmPayload = document.getElementById("confirmPayload");
+
+    let mode = "idle"; // idle | thinking | listening | alert
+    let pendingToken = null;
+    let phase = 0;
+
+    function drawOrb() {
+      const w = orb.width, h = orb.height;
+      const cx = w / 2, cy = h / 2;
+      ctx.clearRect(0, 0, w, h);
+
+      const speed = mode === "thinking" ? 0.09 : mode === "listening" ? 0.07 : 0.025;
+      phase += speed;
+
+      const baseColor = mode === "listening" ? "56,189,248" : mode === "alert" ? "245,158,11" : "255,59,68";
+
+      // Ambient glow
+      const glow = ctx.createRadialGradient(cx, cy, 12, cx, cy, 118);
+      glow.addColorStop(0, `rgba(${baseColor}, 0.55)`);
+      glow.addColorStop(0.55, `rgba(${baseColor}, 0.14)`);
+      glow.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 118, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rotating segmented outer ring
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(phase * 0.6);
+      ctx.strokeStyle = `rgba(${baseColor}, 0.55)`;
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 6; i++) {
+        ctx.beginPath();
+        ctx.arc(0, 0, 96, i * Math.PI / 3 + 0.15, i * Math.PI / 3 + 0.72);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Counter-rotating dashed ring
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(-phase * 0.9);
+      ctx.strokeStyle = `rgba(${baseColor}, 0.38)`;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 7]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 78, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Audio wave ring
+      const amp = mode === "listening" ? 12 : mode === "thinking" ? 8 : 3.5;
+      ctx.beginPath();
+      for (let a = 0; a <= Math.PI * 2 + 0.05; a += 0.08) {
+        const wave = Math.sin(a * 7 + phase * 3) * amp * Math.cos(a * 3 - phase * 2);
+        const r = 56 + wave;
+        const x = cx + Math.cos(a) * r;
+        const y = cy + Math.sin(a) * r;
+        if (a === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = `rgba(${baseColor}, 0.95)`;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      // Inner Ultron core
+      const coreR = 26 + Math.sin(phase * 2.5) * (mode === "thinking" ? 4 : 2);
+      const innerGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, coreR + 14);
+      innerGrad.addColorStop(0, "#fff");
+      innerGrad.addColorStop(0.35, `rgba(${baseColor}, 0.95)`);
+      innerGrad.addColorStop(1, `rgba(${baseColor}, 0.05)`);
+      ctx.fillStyle = innerGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreR + 14, 0, Math.PI * 2);
+      ctx.fill();
+
+      requestAnimationFrame(drawOrb);
+    }
+    drawOrb();
+
+    function setOrb(nextMode, label) {
+      mode = nextMode;
+      orbStatus.textContent = label;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function addMsg(role, meta, text, output = "") {
+      const div = document.createElement("div");
+      div.className = `msg ${role}`;
+      let html = `<div class="meta">${escapeHtml(meta)}</div><div>${escapeHtml(text)}</div>`;
+      if (output) html += `<pre>${escapeHtml(output)}</pre>`;
+      div.innerHTML = html;
+      chatLog.appendChild(div);
+      chatLog.scrollTop = chatLog.scrollHeight;
+    }
+
+    function browserSpeak(text) {
+      if (!speakToggle.checked || !("speechSynthesis" in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.rate = 0.96;
+        u.pitch = 0.8;
+        window.speechSynthesis.speak(u);
+      } catch {}
+    }
+
+    async function loadConfig() {
+      try {
+        const res = await fetch("/api/config");
+        const cfg = await res.json();
+        document.getElementById("assistantName").textContent = cfg.name || "ULTRON";
+        document.getElementById("brainBadge").textContent = `BRAIN: ${(cfg.provider || "offline").toUpperCase()}`;
+        document.getElementById("langBadge").textContent = `LANG: ${(cfg.language || "tanglish").toUpperCase()}`;
+      } catch {}
+    }
+
+    async function refreshStats() {
+      try {
+        const res = await fetch("/api/stats");
+        const s = await res.json();
+        document.getElementById("hostLabel").textContent = s.hostname || "linux";
+        document.getElementById("cpuVal").textContent = `${s.cpu_pct}%`;
+        document.getElementById("cpuBar").style.width = `${Math.min(100, s.cpu_pct)}%`;
+        document.getElementById("ramVal").textContent = `${s.ram_pct}%`;
+        document.getElementById("ramBar").style.width = `${Math.min(100, s.ram_pct)}%`;
+        document.getElementById("diskVal").textContent = `${s.disk_pct}%`;
+        document.getElementById("diskBar").style.width = `${Math.min(100, s.disk_pct)}%`;
+        if (s.battery_pct !== null && s.battery_pct !== undefined) {
+          document.getElementById("battVal").textContent = `${s.battery_pct}% (${s.battery_status})`;
+          document.getElementById("battBar").style.width = `${s.battery_pct}%`;
+        } else {
+          document.getElementById("battVal").textContent = "AC POWER";
+          document.getElementById("battBar").style.width = "100%";
+        }
+        document.getElementById("osInfo").textContent = s.os || "-";
+        document.getElementById("uptimeInfo").textContent = s.uptime || "-";
+        document.getElementById("ipInfo").textContent = s.ip || "-";
+        document.getElementById("ramDetail").textContent = `${s.ram_used_mb} / ${s.ram_total_mb} MB`;
+        document.getElementById("diskDetail").textContent = `${s.disk_free_gb} GB`;
+      } catch {}
+    }
+
+    async function sendCommand(text) {
+      const clean = text.trim();
+      if (!clean) return;
+      addMsg("user", "YOU // DIRECTIVE", clean);
+      setOrb("thinking", "PROCESSING INTENT...");
+
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: clean, speak: false }),
+        });
+        const data = await res.json();
+        if (data.status === "needs_confirmation") {
+          pendingToken = data.token;
+          confirmReason.textContent = data.reason;
+          confirmPayload.textContent = `${data.action}\n${JSON.stringify(data.params, null, 2)}`;
+          confirmModal.classList.add("open");
+          setOrb("alert", "AWAITING AUTHORIZATION");
+          browserSpeak("Confirmation required, Boss.");
+        } else {
+          const meta = `ULTRON // ${data.action || "reply"} · ${data.provider || "offline"}`;
+          addMsg("ultron", meta, data.reply || "", data.output || "");
+          browserSpeak(data.reply || "");
+          setOrb(data.status === "blocked" ? "alert" : "idle", data.status === "blocked" ? "SAFETY BLOCK TRIGGERED" : "STANDBY · READY FOR COMMAND");
+          if (data.action === "system_stats") refreshStats();
+        }
+      } catch (err) {
+        addMsg("ultron", "ULTRON // ERROR", "Server connection failed.", String(err));
+        setOrb("alert", "CONNECTION ERROR");
+      }
+    }
+
+    async function resolveConfirm(approved) {
+      confirmModal.classList.remove("open");
+      if (!pendingToken) return;
+      const token = pendingToken;
+      pendingToken = null;
+      setOrb("thinking", approved ? "EXECUTING..." : "CANCELLING...");
+      const res = await fetch("/api/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, approved, speak: false }),
+      });
+      const data = await res.json();
+      addMsg("ultron", `ULTRON // ${data.status}`, data.reply || "", data.output || "");
+      browserSpeak(data.reply || "");
+      setOrb("idle", "STANDBY · READY FOR COMMAND");
+    }
+
+    cmdForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = cmdInput.value;
+      cmdInput.value = "";
+      sendCommand(val);
+    });
+    document.getElementById("approveConfirm").addEventListener("click", () => resolveConfirm(true));
+    document.getElementById("cancelConfirm").addEventListener("click", () => resolveConfirm(false));
+
+    document.querySelectorAll(".chip").forEach((btn) => {
+      btn.addEventListener("click", () => sendCommand(btn.dataset.cmd));
+    });
+
+    // Browser Web Speech API Mic button
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      const recog = new SpeechRecognition();
+      recog.lang = "en-IN";
+      recog.interimResults = false;
+      recog.onstart = () => {
+        micBtn.classList.add("listening");
+        setOrb("listening", "LISTENING TO VOICE...");
+      };
+      recog.onend = () => {
+        micBtn.classList.remove("listening");
+        if (mode === "listening") setOrb("idle", "STANDBY · READY FOR COMMAND");
+      };
+      recog.onresult = (e) => {
+        const transcript = e.results[0][0].transcript;
+        sendCommand(transcript);
+      };
+      recog.onerror = () => {
+        micBtn.classList.remove("listening");
+        setOrb("idle", "MIC UNAVAILABLE");
+      };
+      micBtn.addEventListener("click", () => {
+        try { recog.start(); } catch {}
+      });
+    } else {
+      micBtn.disabled = true;
+      micBtn.title = "SpeechRecognition not supported in this browser (use CLI --voice mode)";
+    }
+
+    setInterval(() => {
+      document.getElementById("clockBadge").textContent = new Date().toLocaleTimeString();
+    }, 1000);
+
+    loadConfig();
+    refreshStats();
+    setInterval(refreshStats, 5000);
+  </script>
+</body>
+</html>
